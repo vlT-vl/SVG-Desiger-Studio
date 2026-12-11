@@ -123,7 +123,7 @@
   transition: background .16s ease, border-color .16s ease;
 }
 
-.sn-updater__button:hover {
+.sn-updater__button:hover:not(:disabled) {
   background: var(--bg-hover);
 }
 

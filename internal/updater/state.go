@@ -33,6 +33,8 @@ type Progress struct {
 type State struct {
 	Configured     bool        `json:"configured"`
 	Source         string      `json:"source"`
+	SourceURL      string      `json:"sourceUrl"`
+	Private        bool        `json:"private"`
 	CurrentVersion string      `json:"currentVersion"`
 	CurrentBuild   string      `json:"currentBuild"`
 	Status         string      `json:"status"`
@@ -69,7 +71,8 @@ func New(cfg Config, host Host) *Updater {
 		version, build = host.Version()
 	}
 	u := &Updater{cfg: cfg, host: host}
-	u.state = State{Configured: cfg.SourceURL != "", CurrentVersion: version, CurrentBuild: build, Status: "idle"}
+	u.state = State{Configured: cfg.SourceURL != "", SourceURL: cfg.SourceURL, CurrentVersion: version, CurrentBuild: build, Status: "idle"}
+	u.state.Private = u.privateSource()
 	if cfg.SourceURL != "" {
 		if isGitHubSource(cfg.SourceURL) {
 			u.state.Source = "github"
@@ -109,6 +112,8 @@ func (u *Updater) SetSourceIfUnset(rawURL string) {
 	}
 	u.cfg.SourceURL = rawURL
 	u.state.Configured = true
+	u.state.SourceURL = rawURL
+	u.state.Private = u.privateSource()
 	if isGitHubSource(rawURL) {
 		u.state.Source = "github"
 	} else {

@@ -1,8 +1,8 @@
 import { useEffect } from "react";
+import SvgDesignerIcon from "./SvgDesignerIcon.jsx";
 import "../styles/BootSplash.css";
 
 export function BootSplash({
-  logoSrc,
   title = "SVG Designer Studio",
   theme = "dark",
   duration = 3600,
@@ -18,7 +18,7 @@ export function BootSplash({
   return (
     <div className={`boot-splash boot-splash--${theme === "light" ? "light" : "dark"}`} role="status" aria-label={`${title} is starting`}>
       <div className="boot-splash__stage">
-        <img className="boot-splash__logo" src={logoSrc} alt="" aria-hidden="true" />
+        <SvgDesignerIcon className="boot-splash__logo" scheme="dark" size={null} />
         <div className="boot-splash__title" aria-label={title}>
           {words.map((word, i) => (
             <span

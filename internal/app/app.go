@@ -16,14 +16,16 @@ import (
 	"time"
 
 	"github.com/ncruces/zenity"
-	webview "github.com/webview/webview_go"
 
 	"nex/config"
 	"nex/internal/core"
+	"nex/internal/integrity"
 	"nex/internal/meta"
+	"nex/internal/prefs"
 	"nex/internal/session"
 	"nex/internal/system"
 	"nex/internal/updater"
+	"nex/internal/webview"
 )
 
 type Config struct {
@@ -58,20 +60,27 @@ type Config struct {
 	OnAppExit          func(*core.Context, core.SecurityDecision) error
 	OnOpenURL          func(*core.Context, core.SecurityDecision) error
 
+	DataDirName    string
+	Preferences    map[string]prefs.Validator
+	PreferencesEnv string
+	EnableAI       bool
+
 	UpdateURL          string
+	UpdateToken        string
 	UpdateAllowedHosts []string
 	UpdatePublicKeys   [][]byte
 }
 
 type App struct {
 	cfg       Config
-	wv        webview.WebView
+	wv        *webview.WebView
 	sessions  *session.Manager
 	session   *session.Session
 	handlers  map[string]core.HandlerFunc
 	env       *config.Env
 	single    *singleInstance
 	upd       *updater.Updater
+	prefs     *prefs.Store
 	updOnce   sync.Once
 	winMu     sync.RWMutex
 	winTitle  string
@@ -81,6 +90,7 @@ type App struct {
 }
 
 func New(cfg Config) *App {
+	verifyIntegrity(cfg.Title)
 	if cfg.Width == 0 {
 		cfg.Width = 1024
 	}
@@ -108,6 +118,9 @@ func New(cfg Config) *App {
 	if cfg.PublicPrefix == "" {
 		cfg.PublicPrefix = config.DefaultPublicPrefix
 	}
+	if meta.WebviewVersion == "" {
+		meta.WebviewVersion = webview.Version()
+	}
 	a := &App{
 		cfg:       cfg,
 		sessions:  session.NewManager(cfg.IdleTimeout),
@@ -119,12 +132,28 @@ func New(cfg Config) *App {
 		winHint:   "none",
 	}
 	system.Register(a)
+	a.setupPreferences()
+	a.setupAI()
 	runUpdaterBootstrap(a.updaterAppID())
 	a.setupUpdater()
 	a.Register("sys.app.info", a.sysAppInfo)
 	a.Register("sys.framework.info", a.sysFrameworkInfo)
 	a.Register("sys.framework.stack", a.sysFrameworkStack)
 	return a
+}
+
+func verifyIntegrity(title string) {
+	err := integrity.Verify()
+	if err == nil {
+		return
+	}
+	if title == "" {
+		title = "nex"
+	}
+	log.Printf("nex: integrity check failed: %v", err)
+	_ = zenity.Error("The integrity check failed: this copy of the application was modified or is damaged. Download it again from the official release.\n\nControllo di integrità fallito: questa copia dell'applicazione è stata modificata o è danneggiata. Scaricala di nuovo dalla release ufficiale.",
+		zenity.Title(title), zenity.ErrorIcon)
+	os.Exit(1)
 }
 
 func (a *App) Register(method string, fn core.HandlerFunc) {
@@ -407,7 +436,12 @@ func (a *App) Run() error {
 		}
 	}()
 
-	a.wv = webview.New(a.cfg.Debug)
+	wv, err := webview.New(a.cfg.Debug)
+	if err != nil {
+		_ = srv.Close()
+		return err
+	}
+	a.wv = wv
 	defer a.wv.Destroy()
 	ensureEditMenu()
 	ensureJSDialogSupport()

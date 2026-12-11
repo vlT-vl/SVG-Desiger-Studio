@@ -11,6 +11,7 @@
     position:fixed;
     inset:0;
     background:color-mix(in srgb, var(--bg) 62%, transparent);
+    -webkit-backdrop-filter: blur(3px);
     backdrop-filter:blur(3px);
     z-index:200;
     display:flex;
@@ -54,6 +55,7 @@
 .emd-header__icon--vm     { background:rgba(96,165,250,.12);  color:var(--blue-txt) }
 .emd-header__icon--lxc    { background:rgba(34,197,94,.10);   color:var(--green)    }
 .emd-header__icon--storage{ background:rgba(96,165,250,.12);  color:var(--blue-txt) }
+.emd-header__icon--brand  { background:var(--accent-bg);    color:var(--accent-txt)  }
 .emd-header__icon--node   { background:rgba(124,111,205,.12); color:#9d8fde         }
 .emd-header__icon--zone   { background:rgba(124,111,205,.12); color:#9d8fde         }
 .emd-header__icon--vnet   { background:rgba(96,165,250,.12);  color:var(--blue-txt) }

@@ -1,0 +1,116 @@
+/* NexLogo.css */
+/* ------------------------------------------------------------ */
+
+.nxm {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--nxm-size) * 0.22);
+  color: var(--text);
+}
+.nxm-cube {
+  width: var(--nxm-size);
+  aspect-ratio: 364 / 311;
+  flex-shrink: 0;
+  overflow: visible;
+  transform: translateY(calc(var(--nxm-size) * 0.025));
+}
+.nxm-piece {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nxmAssemble 1.25s cubic-bezier(0.22, 1, 0.36, 1) var(--nxm-delay) both;
+}
+.nxm-piece-l {
+  --nxm-x: -150px;
+  --nxm-y: 46px;
+  --nxm-turn: -34deg;
+}
+.nxm-piece-r {
+  --nxm-x: 150px;
+  --nxm-y: -46px;
+  --nxm-turn: 34deg;
+}
+.nxm-line,
+.nxm-run {
+  stroke-width: 7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-opacity: 0;
+}
+.nxm-line {
+  stroke-dasharray: 1;
+  animation: nxmDraw 1.5s cubic-bezier(0.65, 0, 0.35, 1) var(--nxm-delay) both;
+}
+.nxm-fill {
+  animation: nxmFill 0.65s ease-out calc(var(--nxm-delay) + 0.9s) both;
+}
+.nxm-run {
+  stroke: #d9f4ff;
+  stroke-dasharray: 0.09 1;
+  animation: nxmRun 1s cubic-bezier(0.45, 0, 0.25, 1) calc(var(--nxm-delay) + 1.45s) both;
+}
+.nxm-word {
+  display: inline-flex;
+  font-family: "Century Gothic nex", "Century Gothic", sans-serif;
+  font-size: calc(var(--nxm-size) * 0.85);
+  line-height: 1;
+  transform: translateY(calc(var(--nxm-size) * -0.025));
+}
+.nxm-letter {
+  display: inline-block;
+  animation:
+    nxmLetter 0.9s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--nxm-delay) + 1.1s + var(--nxm-i) * 0.11s) both,
+    nxmReflect 1.5s ease-in-out calc(var(--nxm-delay) + 1.1s + var(--nxm-i) * 0.11s) backwards;
+}
+@keyframes nxmAssemble {
+  from { transform: translate(var(--nxm-x), var(--nxm-y)) rotate(var(--nxm-turn)); }
+  to { transform: translate(0, 0) rotate(0deg); }
+}
+@keyframes nxmDraw {
+  0% { stroke-dashoffset: 1; stroke-opacity: 1; }
+  75% { stroke-dashoffset: 0; stroke-opacity: 1; }
+  100% { stroke-dashoffset: 0; stroke-opacity: 0; }
+}
+@keyframes nxmFill {
+  from { fill-opacity: 0; }
+  to { fill-opacity: 1; }
+}
+@keyframes nxmRun {
+  0% { stroke-dashoffset: 0.09; stroke-opacity: 0; }
+  10% { stroke-opacity: 1; }
+  90% { stroke-opacity: 1; }
+  100% { stroke-dashoffset: -1; stroke-opacity: 0; }
+}
+@keyframes nxmLetter {
+  from {
+    opacity: 0;
+    transform: translateY(65%);
+    clip-path: inset(-20% -8% 65% -8%);
+  }
+  30% { opacity: 1; }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(-20% -8% 0% -8%);
+  }
+}
+@keyframes nxmReflect {
+  0%, 20% { color: #00d4ff; }
+  55% { color: #007bff; }
+}
+.nxm-static .nxm-piece,
+.nxm-static .nxm-line,
+.nxm-static .nxm-fill,
+.nxm-static .nxm-run,
+.nxm-static .nxm-letter {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nxm-piece,
+  .nxm-line,
+  .nxm-fill,
+  .nxm-run,
+  .nxm-letter {
+    animation: none;
+  }
+}
+

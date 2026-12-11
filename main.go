@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"nex/app/library"
 	"nex/config"
 	nexpkg "nex/nex"
 )
@@ -50,9 +51,13 @@ func main() {
 		EnvFile:          envFile,
 		SingleInstanceID: appID,
 		UpdateURL:        envValue(envValues, "NEX_UPDATE_URL", defaultUpdateURL),
+		DataDirName:      "SVG Designer Studio",
+		Preferences:      svgDesignerPreferences(),
+		PreferencesEnv:   "SVG_DESIGNER_PREFS_FILE",
+		EnableAI:         true,
 	})
 
-	registerPreferenceHandlers(a)
+	library.Register(a)
 
 	if err := a.Run(); err != nil {
 		log.Fatal(err)

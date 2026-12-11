@@ -91,6 +91,7 @@ func (a *App) setupUpdater() {
 		AssetPattern: os.Getenv("NEX_UPDATE_ASSET"),
 		AllowedHosts: a.cfg.UpdateAllowedHosts,
 		PublicKeys:   a.cfg.UpdatePublicKeys,
+		Token:        a.cfg.UpdateToken,
 	}, &updaterHost{app: a})
 
 	a.Register("sys.updater.getState", a.updaterGetState)

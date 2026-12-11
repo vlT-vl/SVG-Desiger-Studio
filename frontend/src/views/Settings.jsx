@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { IoSettings } from "react-icons/io5";
-import { FiMonitor, FiSun, FiMoon, FiInfo, FiArchive, FiUpload, FiTrash2 } from "react-icons/fi";
+import { FiMonitor, FiSun, FiMoon, FiInfo, FiArchive, FiUpload, FiTrash2, FiFolder } from "react-icons/fi";
 import packageJson from "../../package.json";
 import * as nex from "../lib/nex.js";
-import { prefs } from "../lib/prefs.js";
+import { prefs } from "../lib/nex.js";
 import { getThemePreference, syncThemeWithNexAppearance, setThemePreference } from "../lib/theme.js";
+import { library } from "../lib/library.js";
 import { DEFAULT_UI } from "../lib/uiSettings.js";
 import { UpdaterPanel } from "../components/UpdaterPanel.jsx";
 import "../styles/Settings.css";
@@ -33,6 +34,7 @@ const UPDATER_LABELS = {
   current: "Current version",
   status: "Status",
   source: "Source",
+  repository: "Repository",
   lastCheck: "Last check",
   states: {
     idle: "Up to date or not checked yet",
@@ -66,19 +68,6 @@ function fmtDate(str) {
   return str.replace(/[a-zA-ZÀ-ú]+/g, (w) => IT[w.toLowerCase()] ?? w);
 }
 
-function InfoTable({ rows }) {
-  return (
-    <dl className="sn-table">
-      {rows.map(([label, value]) => (
-        <div key={label} className="sn-row">
-          <dt className="sn-row__label">{label}</dt>
-          <dd className="sn-row__value">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 function Toggle({ checked, onChange }) {
   return (
     <button
@@ -91,12 +80,32 @@ function Toggle({ checked, onChange }) {
   );
 }
 
-function ToggleRow({ label, checked, onChange }) {
+function SettingRow({ label, hint, compact, children }) {
   return (
-    <div className="sn-toggle-row">
-      <span className="sn-toggle-row__label">{label}</span>
-      <Toggle checked={checked} onChange={onChange} />
+    <div className={`sn-setting${compact || !hint ? " sn-setting--compact" : ""}`}>
+      <div className="sn-setting__text">
+        <span className="sn-setting__label">{label}</span>
+        {hint && <span className="sn-setting__hint">{hint}</span>}
+      </div>
+      <div className="sn-setting__control">{children}</div>
     </div>
+  );
+}
+
+function Group({ title, children }) {
+  return (
+    <section className="sn-group">
+      <h2 className="sn-group__title">{title}</h2>
+      <div className="sn-group__box">{children}</div>
+    </section>
+  );
+}
+
+function ToggleRow({ label, hint, checked, onChange }) {
+  return (
+    <SettingRow label={label} hint={hint}>
+      <Toggle checked={checked} onChange={onChange} />
+    </SettingRow>
   );
 }
 
@@ -108,9 +117,11 @@ export default function Settings({ onOpenAbout, uiSettings = DEFAULT_UI, onUiSet
   const [prefsPath,     setPrefsPath]     = useState("");
   const [prefsError,    setPrefsError]    = useState("");
   const [prefsSaving,   setPrefsSaving]   = useState(false);
+  const [libraryPath,   setLibraryPath]   = useState(undefined);
 
   useEffect(() => {
     nex.app.info().then(setAppInfo).catch(() => {});
+    library.location().then(location => setLibraryPath(location.path)).catch(() => setLibraryPath(null));
     prefs.location().then(location => {
       setPrefsLocation(location);
       setPrefsPath(location.path);
@@ -160,7 +171,11 @@ export default function Settings({ onOpenAbout, uiSettings = DEFAULT_UI, onUiSet
   }
 
   function restorePrefsLocation() {
-    changePrefsLocation(null);
+    changePrefsLocation("");
+  }
+
+  function openLibraryFolder() {
+    if (libraryPath) nex.shell.openPath(libraryPath).catch(() => {});
   }
 
   async function handleExport() {
@@ -223,134 +238,169 @@ export default function Settings({ onOpenAbout, uiSettings = DEFAULT_UI, onUiSet
   return (
     <div className="sn settings">
       <div className="sn-header">
-        <IoSettings size={26} className="sn-header__icon" />
-        <h1 className="sn-header__title">Settings</h1>
-      </div>
-
-      <div className="sn-card">
-        <div className="sn-card__title">Appearance</div>
-        <div className="sn-pills" role="radiogroup" aria-label="Theme">
-          {[
-            ["system", "System", FiMonitor],
-            ["light",  "Light",  FiSun],
-            ["dark",   "Dark",   FiMoon],
-          ].map(([value, label, Icon]) => (
-            <button
-              key={value}
-              className={`sn-pill${themePref === value ? " sn-pill--active" : ""}`}
-              type="button"
-              role="radio"
-              aria-checked={themePref === value}
-              onClick={() => handleThemeChange(value)}
-            >
-              <Icon size={14} />
-              <span>{label}</span>
-            </button>
-          ))}
+        <span className="sn-header__tile"><IoSettings size={22} /></span>
+        <div className="sn-header__text">
+          <h1 className="sn-header__title">Settings</h1>
+          <span className="sn-header__sub">SVG Designer Studio · {version} · {build}</span>
         </div>
       </div>
 
-      <div className="sn-card">
-        <div className="sn-card__title">Interface</div>
+      <div className="sn-body">
+      <div className="sn-grid">
+        <div className="sn-col">
+          <Group title="Appearance">
+            <SettingRow label="Theme" hint="System follows the operating system">
+              <div className="sn-seg" role="radiogroup" aria-label="Theme">
+                {[
+                  ["system", "System", FiMonitor],
+                  ["light",  "Light",  FiSun],
+                  ["dark",   "Dark",   FiMoon],
+                ].map(([value, label, Icon]) => (
+                  <button
+                    key={value}
+                    className={`sn-seg__item${themePref === value ? " sn-seg__item--active" : ""}`}
+                    type="button"
+                    role="radio"
+                    aria-checked={themePref === value}
+                    onClick={() => handleThemeChange(value)}
+                  >
+                    <Icon size={13} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            </SettingRow>
+          </Group>
 
-        <div className="sn-toggle-section">
-          <div className="sn-toggle-section__label">Toolbar</div>
-          <ToggleRow
-            label="Optimize button"
-            checked={uiSettings.showOptimize}
-            onChange={v => onUiSettings?.({ showOptimize: v })}
-          />
-          <ToggleRow
-            label="Prettify button"
-            checked={uiSettings.showPrettify}
-            onChange={v => onUiSettings?.({ showPrettify: v })}
-          />
-          <ToggleRow
-            label="Color picker"
-            checked={uiSettings.showColorPicker}
-            onChange={v => onUiSettings?.({ showColorPicker: v })}
-          />
-        </div>
-
-        <div className="sn-toggle-section">
-          <div className="sn-toggle-section__label">Output tabs</div>
-          {ALL_TABS.map(tab => (
+          <Group title="Workspace">
             <ToggleRow
-              key={tab.id}
-              label={tab.label}
-              checked={uiSettings.visibleTabs.includes(tab.id)}
-              onChange={v => handleTabToggle(tab.id, v)}
+              label="SVG library panel"
+              hint="Show the folder tree beside the editor"
+              checked={uiSettings.showLibrary}
+              onChange={v => onUiSettings?.({ showLibrary: v })}
             />
-          ))}
-        </div>
-      </div>
+          </Group>
 
-      <div className="sn-card">
-        <div className="sn-card__title">{PREFS_LOCATION.title}</div>
-        {prefsLocation === undefined && <p className="sn-hint">{PREFS_LOCATION.loading}</p>}
-        {prefsLocation === null && <p className="sn-hint">{PREFS_LOCATION.unavailable}</p>}
-        {prefsLocation && (
-          <dl className="sn-table">
-            <div className="sn-row">
-              <dt className="sn-row__label">{PREFS_LOCATION.current}</dt>
-              <dd className="sn-row__value sn-location__path">{prefsLocation.path}</dd>
+          <Group title="Toolbar">
+            <ToggleRow
+              label="Optimize"
+              hint="Size saving and one-click optimization"
+              checked={uiSettings.showOptimize}
+              onChange={v => onUiSettings?.({ showOptimize: v })}
+            />
+            <ToggleRow
+              label="Prettify"
+              hint="Re-indent the SVG source"
+              checked={uiSettings.showPrettify}
+              onChange={v => onUiSettings?.({ showPrettify: v })}
+            />
+            <ToggleRow
+              label="Color picker"
+              hint="Edit the color under the cursor"
+              checked={uiSettings.showColorPicker}
+              onChange={v => onUiSettings?.({ showColorPicker: v })}
+            />
+          </Group>
+
+          <Group title="Output tabs">
+            {ALL_TABS.map(tab => (
+              <ToggleRow
+                key={tab.id}
+                label={tab.label}
+                checked={uiSettings.visibleTabs.includes(tab.id)}
+                onChange={v => handleTabToggle(tab.id, v)}
+              />
+            ))}
+          </Group>
+
+          <Group title="Library folder">
+            {libraryPath === undefined && <p className="sn-hint sn-hint--pad">{PREFS_LOCATION.loading}</p>}
+            {libraryPath === null && <p className="sn-hint sn-hint--pad">{PREFS_LOCATION.unavailable}</p>}
+            {libraryPath && (
+              <>
+                <div className="sn-setting sn-setting--stack">
+                  <span className="sn-setting__label">Path</span>
+                  <span className="sn-path">{libraryPath}</span>
+                  <span className="sn-setting__hint">Each file is a Name.svg, grouped in up to three folder levels</span>
+                </div>
+                <div className="sn-setting sn-setting--actions">
+                  <button className="sn-btn" onClick={openLibraryFolder} type="button">
+                    <FiFolder size={14} />
+                    <span>Open folder</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </Group>
+
+          <Group title="Data">
+            <div className="sn-setting sn-setting--actions">
+              <button className="sn-btn" onClick={handleExport} type="button">
+                <FiArchive size={14} />
+                <span>Export settings</span>
+              </button>
+              <button className="sn-btn" onClick={handleImport} type="button">
+                <FiUpload size={14} />
+                <span>Import settings</span>
+              </button>
+              <button className="sn-btn sn-btn--danger" onClick={handleClearData} type="button">
+                <FiTrash2 size={14} />
+                <span>Reset to defaults</span>
+              </button>
             </div>
-          </dl>
-        )}
-        <form className="sn-location" onSubmit={savePrefsLocation}>
-          <input
-            className="sn-location__input"
-            type="text"
-            value={prefsPath}
-            onChange={event => setPrefsPath(event.target.value)}
-            placeholder={PREFS_LOCATION.path}
-            aria-label={PREFS_LOCATION.path}
-            disabled={prefsSaving}
-          />
-          <button className="sn-location__button" type="submit" disabled={prefsSaving}>
-            {PREFS_LOCATION.save}
-          </button>
-          <button className="sn-location__restore" type="button" onClick={restorePrefsLocation} disabled={prefsSaving}>
-            {PREFS_LOCATION.restore}
-          </button>
-          {prefsError && <span className="sn-location__error" role="alert">{prefsError}</span>}
-        </form>
-      </div>
-
-      <UpdaterPanel labels={UPDATER_LABELS} />
-
-      <div className="sn-card">
-        <div className="sn-card__title">Data</div>
-        <div className="sn-actions">
-          <button className="sn-btn" onClick={handleExport} type="button">
-            <FiArchive size={14} />
-            <span>Export settings</span>
-          </button>
-          <button className="sn-btn" onClick={handleImport} type="button">
-            <FiUpload size={14} />
-            <span>Import settings</span>
-          </button>
-          <button className="sn-btn sn-btn--danger" onClick={handleClearData} type="button">
-            <FiTrash2 size={14} />
-            <span>Reset to defaults</span>
-          </button>
+            {toast && <div className={`sn-toast sn-toast--${toast.type}`}>{toast.msg}</div>}
+          </Group>
         </div>
-        {toast && (
-          <div className={`sn-toast sn-toast--${toast.type}`}>
-            {toast.msg}
-          </div>
-        )}
-      </div>
 
-      <div className="sn-card">
-        <div className="sn-card__title">App info</div>
-        <InfoTable rows={appRows} />
-        {onOpenAbout && (
-          <button className="sn-about-link" onClick={onOpenAbout} type="button">
-            <FiInfo size={13} />
-            View full About page
-          </button>
-        )}
+        <div className="sn-col">
+          <Group title={PREFS_LOCATION.title}>
+            {prefsLocation === undefined && <p className="sn-hint sn-hint--pad">{PREFS_LOCATION.loading}</p>}
+            {prefsLocation === null && <p className="sn-hint sn-hint--pad">{PREFS_LOCATION.unavailable}</p>}
+            {prefsLocation && (
+              <div className="sn-setting sn-setting--stack">
+                <span className="sn-setting__label">{PREFS_LOCATION.current}</span>
+                <span className="sn-path">{prefsLocation.path}</span>
+              </div>
+            )}
+            <form className="sn-location sn-setting sn-setting--form" onSubmit={savePrefsLocation}>
+              <input
+                className="sn-location__input"
+                type="text"
+                value={prefsPath}
+                onChange={event => setPrefsPath(event.target.value)}
+                placeholder={PREFS_LOCATION.path}
+                aria-label={PREFS_LOCATION.path}
+                disabled={prefsSaving}
+              />
+              <button className="sn-location__button" type="submit" disabled={prefsSaving}>
+                {PREFS_LOCATION.save}
+              </button>
+              <button className="sn-location__restore" type="button" onClick={restorePrefsLocation} disabled={prefsSaving}>
+                {PREFS_LOCATION.restore}
+              </button>
+              {prefsError && <span className="sn-location__error" role="alert">{prefsError}</span>}
+            </form>
+          </Group>
+
+          <UpdaterPanel labels={UPDATER_LABELS} />
+
+          <Group title="App info">
+            {appRows.map(([label, value]) => (
+              <SettingRow key={label} label={label} compact>
+                <span className="sn-setting__value">{value}</span>
+              </SettingRow>
+            ))}
+            {onOpenAbout && (
+              <div className="sn-setting sn-setting--actions">
+                <button className="sn-about-link" onClick={onOpenAbout} type="button">
+                  <FiInfo size={13} />
+                  View full About page
+                </button>
+              </div>
+            )}
+          </Group>
+        </div>
+      </div>
       </div>
     </div>
   );

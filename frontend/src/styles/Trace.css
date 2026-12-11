@@ -1,0 +1,277 @@
+/* Trace.css */
+/* ------------------------------------------------------------ */
+
+.dlg-card.trace-card {
+  width: min(1040px, 100%);
+  max-height: calc(100vh - 32px);
+}
+
+.trace-card__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.trace-card__file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-weight: 400;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.dlg-card__body.trace-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.trace-previews {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.trace-pane {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.trace-pane figcaption {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.trace-pane__stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: clamp(180px, 42vh, 460px);
+  padding: 12px;
+  border: 1px solid var(--border-md);
+  border-radius: 10px;
+  overflow: hidden;
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(45deg, color-mix(in srgb, var(--text) 7%, transparent) 25%, transparent 25%),
+    linear-gradient(-45deg, color-mix(in srgb, var(--text) 7%, transparent) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, color-mix(in srgb, var(--text) 7%, transparent) 75%),
+    linear-gradient(-45deg, transparent 75%, color-mix(in srgb, var(--text) 7%, transparent) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.trace-pane__stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.trace-pane__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.trace-pane__hint--err {
+  color: var(--red, #f87171);
+}
+
+.trace-pane__busy {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-md);
+  background: color-mix(in srgb, var(--bg-card) 88%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.trace-spinner {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--accent-border);
+  border-top-color: var(--accent);
+  animation: trace-spin .7s linear infinite;
+}
+
+@keyframes trace-spin {
+  to { transform: rotate(360deg); }
+}
+
+.trace-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 18px;
+}
+
+.trace-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.trace-field__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.trace-field__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.trace-field__value {
+  font-size: 11px;
+  font-family: var(--mono);
+  color: var(--accent-txt);
+}
+
+.trace-field__hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.trace-field input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  margin: 0;
+}
+
+.trace-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-md);
+  border-radius: 8px;
+  background: var(--bg);
+  align-self: flex-start;
+}
+
+.trace-seg__item {
+  height: 26px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background .14s, color .14s;
+}
+
+.trace-seg__item:hover {
+  color: var(--text);
+}
+
+.trace-seg__item--active {
+  background: var(--accent-bg);
+  color: var(--accent-txt);
+}
+
+.trace-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 24px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.trace-palette {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-width: 60%;
+}
+
+.trace-palette__swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+.trace-reset {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border-md);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.trace-reset:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+@media (max-width: 860px) {
+  .trace-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .trace-previews,
+  .trace-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .trace-pane__stage {
+    height: clamp(160px, 30vh, 280px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trace-spinner {
+    animation-duration: 2s;
+  }
+}
+
+.trace-ai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-txt);
+  border-color: var(--accent-border);
+}
+
+.trace-ai-btn:hover:not(:disabled) {
+  background: var(--accent-bg);
+}

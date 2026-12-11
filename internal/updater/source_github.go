@@ -19,6 +19,7 @@ type githubAsset struct {
 	Size               int64  `json:"size"`
 	Digest             string `json:"digest"`
 	BrowserDownloadURL string `json:"browser_download_url"`
+	APIURL             string `json:"url"`
 }
 
 type githubRelease struct {
@@ -121,7 +122,7 @@ func (u *Updater) checkGitHub(ctx context.Context) (*Release, error) {
 	}
 	date, _ := parseBuild(selectedBuild)
 	release := &Release{Version: selectedVersion, Build: selectedBuild, Date: date.Format("2006-01-02"), Notes: selected.Body, PublishedAt: selected.PublishedAt}
-	release.Asset = Asset{URL: asset.BrowserDownloadURL, Size: asset.Size, Layout: platformLayout()}
+	release.Asset = Asset{URL: u.assetURL(*asset), Size: asset.Size, Layout: platformLayout()}
 	release.Asset.SHA256, release.Installable = parseDigest(asset.Digest)
 	if !release.Installable {
 		release.Reason = "no_hash"
@@ -130,7 +131,7 @@ func (u *Updater) checkGitHub(ctx context.Context) (*Release, error) {
 		if !release.Installable || signatureAsset == nil {
 			return nil, coded("signature_invalid", fmt.Errorf("signature is missing"))
 		}
-		signature, fetchErr := u.fetchSignature(ctx, signatureAsset.BrowserDownloadURL)
+		signature, fetchErr := u.fetchSignature(ctx, u.assetURL(*signatureAsset))
 		if fetchErr != nil || !verifySignature(release.Asset.SHA256, signature, u.cfg.PublicKeys) {
 			return nil, coded("signature_invalid", fmt.Errorf("signature is invalid"))
 		}

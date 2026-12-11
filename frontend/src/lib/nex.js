@@ -492,6 +492,42 @@ export const updater = {
   onProgress: (handler) => on("updater.progress", handler),
 };
 
+export const prefs = {
+  getAll: () => call("sys.prefs.get"),
+  get: async (key) => (await call("sys.prefs.get", { key })).value,
+  getJSON: async (key, fallback = null) => {
+    const value = (await call("sys.prefs.get", { key })).value;
+    if (!value) return fallback;
+    try {
+      return JSON.parse(value);
+    } catch {
+      return fallback;
+    }
+  },
+  set: (key, value) => call("sys.prefs.set", { key, value: String(value) }),
+  setJSON: (key, value) => call("sys.prefs.set", { key, value: JSON.stringify(value) }),
+  remove: (key) => call("sys.prefs.remove", { key }),
+  location: () => call("sys.prefs.location"),
+  setLocation: (path = "") => call("sys.prefs.setLocation", { path }),
+};
+
+export const ai = {
+  status: () => call("sys.ai.status"),
+  detect: () => call("sys.ai.detect"),
+  models: (provider) => call("sys.ai.models", { provider }),
+  start: (opts) => call("sys.ai.start", opts),
+  send: (id, prompt, images = []) => call("sys.ai.send", { id, prompt, images }),
+  poll: (id, from = 0) => call("sys.ai.poll", { id, from }),
+  stop: (id) => call("sys.ai.stop", { id }),
+  chatLoad: (provider, cwd) => call("sys.ai.chatLoad", { provider, cwd }),
+  chatSave: (opts) => call("sys.ai.chatSave", opts),
+  chatNew: (provider, cwd) => call("sys.ai.chatNew", { provider, cwd }),
+  chatList: (provider) => call("sys.ai.chatList", { provider }),
+  chatOpen: (provider, id) => call("sys.ai.chatOpen", { provider, id }),
+  chatRename: (id, name) => call("sys.ai.chatRename", { id, name }),
+  chatDelete: (id) => call("sys.ai.chatDelete", { id }),
+};
+
 export const secureStorage = {
   isAvailable: () => call("sys.secureStorage.isAvailable"),
 };
@@ -565,6 +601,8 @@ const privilegedApiIds = new Set([
   "sys.clipboard.clear",
   "sys.trash.empty",
   "sys.updater.install",
+  "sys.ai.start",
+  "sys.ai.send",
 ]);
 
 const userMediatedApiIds = new Set([
@@ -741,6 +779,35 @@ export const apiCatalog = [
       { id: "sys.recentDocs.add", sig: "recentDocs.add(path)", desc: "Persist a recent document path." },
       { id: "sys.recentDocs.list", sig: "recentDocs.list()", desc: "List persisted recent documents." },
       { id: "sys.recentDocs.clear", sig: "recentDocs.clear()", desc: "Clear persisted recent documents." },
+    ],
+  },
+  {
+    namespace: "prefs",
+    methods: [
+      { id: "sys.prefs.get", sig: "prefs.getAll() / prefs.get(key)", desc: "Read persisted preferences (all keys, or one key)." },
+      { id: "sys.prefs.set", sig: "prefs.set(key, value)", desc: "Persist a preference; keys and values are validated by the app's Config.Preferences." },
+      { id: "sys.prefs.remove", sig: "prefs.remove(key)", desc: "Remove a persisted preference." },
+      { id: "sys.prefs.location", sig: "prefs.location()", desc: "Path of the preferences file and whether it is the default." },
+      { id: "sys.prefs.setLocation", sig: "prefs.setLocation(path?)", desc: "Move the preferences file (empty path restores the default)." },
+    ],
+  },
+  {
+    namespace: "ai",
+    methods: [
+      { id: "sys.ai.status", sig: "ai.status()", desc: "Whether the app enabled the AI integration (Config.EnableAI)." },
+      { id: "sys.ai.detect", sig: "ai.detect()", desc: "Detect the installed Claude Code and Codex CLIs." },
+      { id: "sys.ai.models", sig: "ai.models(provider)", desc: "Model catalog read from the installed CLI." },
+      { id: "sys.ai.start", sig: "ai.start({provider, prompt, cwd, edits, model?, sessionId?, images?})", desc: "Start an assistant run in a working folder." },
+      { id: "sys.ai.send", sig: "ai.send(id, prompt, images?)", desc: "Send a follow-up message to a running Claude Code run." },
+      { id: "sys.ai.poll", sig: "ai.poll(id, from)", desc: "Read new events of a run (text, activity, error) and its session id." },
+      { id: "sys.ai.stop", sig: "ai.stop(id)", desc: "Stop a run." },
+      { id: "sys.ai.chatLoad", sig: "ai.chatLoad(provider, cwd)", desc: "Load the active chat for a provider and working folder." },
+      { id: "sys.ai.chatSave", sig: "ai.chatSave({provider, cwd, id, messages, sessionId})", desc: "Persist a chat." },
+      { id: "sys.ai.chatNew", sig: "ai.chatNew(provider, cwd)", desc: "Start a new chat, keeping the previous one in history." },
+      { id: "sys.ai.chatList", sig: "ai.chatList(provider)", desc: "List saved chats." },
+      { id: "sys.ai.chatOpen", sig: "ai.chatOpen(provider, id)", desc: "Reopen a saved chat." },
+      { id: "sys.ai.chatRename", sig: "ai.chatRename(id, name)", desc: "Rename a saved chat." },
+      { id: "sys.ai.chatDelete", sig: "ai.chatDelete(id)", desc: "Delete a saved chat." },
     ],
   },
   {

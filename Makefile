@@ -1,6 +1,6 @@
 # Make targets delegate to small Go scripts.
 # build.go is for production artifacts; dev.go is for local HMR.
-.PHONY: build release dev obfuscate requirements doctor clean tidy
+.PHONY: build release dev obfuscate certificates requirements doctor clean tidy
 
 ## build: compile frontend then produce release artifacts supported by this host
 build:
@@ -17,6 +17,10 @@ dev:
 ## obfuscate: release + garble code obfuscation
 obfuscate:
 	go run build.go obfuscate
+
+## certificates: create the missing per-platform vlT integrity certificates in certificates/
+certificates:
+	go run build.go certificates
 
 ## requirements: validate host toolchains for selected build targets
 requirements:

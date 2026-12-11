@@ -82,10 +82,8 @@ jobs:
   # the single source of truth for that artifact, to avoid duplicate/ambiguous
   # windows-amd64 uploads in the same run.
   #
-  # Pinned to ubuntu-22.04 (not ubuntu-latest): Ubuntu 24.04 dropped the
-  # libwebkit2gtk-4.0-dev package in favor of 4.1-only, but build.go checks
-  # specifically for pkg-config module "webkit2gtk-4.0" and must not be
-  # modified (framework file). Revisit if/when build.go is updated for 4.1.
+  # build.go targets WebKitGTK 4.1 by default (NEX_WEBKITGTK=4.0 selects the
+  # legacy API) and also produces a .deb package next to the binary.
   linux-amd64:
     name: linux/amd64
     runs-on: ubuntu-22.04
@@ -106,7 +104,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential pkg-config \
-            libgtk-3-dev libwebkit2gtk-4.0-dev libglib2.0-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libglib2.0-dev \
             gcc-mingw-w64 g++-mingw-w64 \
             imagemagick
 
@@ -150,7 +148,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential pkg-config \
-            libgtk-3-dev libwebkit2gtk-4.0-dev libglib2.0-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libglib2.0-dev \
             gcc-mingw-w64 g++-mingw-w64 \
             imagemagick
 
@@ -196,6 +194,24 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/checkout@v7
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          tag="${{ github.ref_name }}"
+          version="${tag#v}"; version="${version%%-*}"
+          build="${tag##*-}"
+          awk -v h="## ${version} — ${build}" '
+            $0 == h { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md | sed -e '/./,$!d' > "$RUNNER_TEMP/release-notes.md"
+          if ! [ -s "$RUNNER_TEMP/release-notes.md" ]; then
+            echo "::error::CHANGELOG.md has no '## ${version} — ${build}' section."
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/release-notes.md"
+
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
@@ -204,6 +220,9 @@ jobs:
         run: |
           find artifacts -path "*/Contents/MacOS/*" -type f -exec chmod 755 {} \;
           find artifacts -path "*/bin/dev.vlt.svg-designer" -type f -exec chmod 755 {} \;
+
+      - name: Move Debian packages out of the platform artifacts
+        run: find artifacts -name "*.deb" -type f -exec mv {} . \;
 
       - name: Zip each platform artifact
         run: |
@@ -223,5 +242,7 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           name: ${{ github.ref_name }}
-          files: "*.zip"
-          generate_release_notes: true
+          files: |
+            *.zip
+            *.deb
+          body_path: ${{ runner.temp }}/release-notes.md

@@ -3,13 +3,23 @@
 package main
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/binary"
+	"encoding/hex"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io"
+	"math/big"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,8 +27,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"nex/config"
+	"nex/internal/integrity"
 )
 
 const (
@@ -62,13 +74,15 @@ func main() {
 		err = doBuild(false, obfuscate)
 	case "release":
 		err = doBuild(true, obfuscate)
+	case "certificates":
+		err = doCertificates()
 	case "requirements", "doctor":
 		err = doRequirements()
 	case "clean":
 		err = doClean()
 	default:
 		fmt.Fprintln(os.Stderr, "unknown command:", cmd)
-		fmt.Fprintln(os.Stderr, "commands: build | release | obfuscate | requirements | doctor | clean")
+		fmt.Fprintln(os.Stderr, "commands: build | release | obfuscate | certificates | requirements | doctor | clean")
 		os.Exit(2)
 	}
 	if err != nil {
@@ -113,6 +127,11 @@ func doBuild(release, obfuscate bool) error {
 		}
 	}
 
+	removeToken, err := writeUpdateToken()
+	if err != nil {
+		return err
+	}
+	defer removeToken()
 	if err := ensureGoModules(); err != nil {
 		return err
 	}
@@ -148,10 +167,19 @@ func doBuild(release, obfuscate bool) error {
 
 	for _, target := range targets {
 		fmt.Printf("→ target %s/%s\n", target.GOOS, target.GOARCH)
-		binaryPath, err := buildTargetBinary(tmpDir, tool, buildPrefix, target, release, appID, appTitle, appIcon, appVersion, garbleScope)
+		key, err := ensureCertificate(target, appTitle)
 		if err != nil {
 			return err
 		}
+		pinned := hex.EncodeToString(key.Public().(ed25519.PublicKey))
+		binaryPath, err := buildTargetBinary(tmpDir, tool, buildPrefix, target, release, appID, appTitle, appIcon, appVersion, garbleScope, pinned)
+		if err != nil {
+			return err
+		}
+		if err := integrity.Seal(binaryPath, key); err != nil {
+			return err
+		}
+		fmt.Printf("→ sealed %s/%s with its vlT integrity certificate\n", target.GOOS, target.GOARCH)
 		if err := packagePlatformApp(binaryPath, appTitle, appID, appIcon, appVersion, appBuild, target); err != nil {
 			return err
 		}
@@ -165,28 +193,30 @@ func ensureGoModules() error {
 
 func ensureGarble() (string, error) {
 	if garblePath, err := exec.LookPath("garble"); err == nil {
-		if err := checkGarbleCompatible(garblePath); err != nil {
-			return "", err
+		err := checkGarbleCompatible(garblePath)
+		if err == nil {
+			return garblePath, nil
 		}
-		return garblePath, nil
+		fmt.Printf("→ %v\n→ updating garble: go install mvdan.cc/garble@latest\n", err)
+	} else {
+		fmt.Println("→ garble not found; installing mvdan.cc/garble@latest")
 	}
-	fmt.Println("→ garble not found; installing mvdan.cc/garble@latest")
 	if err := runCmd(".", nil, "go", "install", "mvdan.cc/garble@latest"); err != nil {
 		return "", err
 	}
-	garblePath, err := exec.LookPath("garble")
+	garblePath, err := goBinPath("garble")
 	if err != nil {
-		garblePath, err = goBinPath("garble")
-		if err != nil {
-			return "", err
-		}
-		if _, err := os.Stat(garblePath); err != nil {
-			return "", fmt.Errorf("garble installed but not found at %s", garblePath)
+		return "", err
+	}
+	if _, err := os.Stat(garblePath); err != nil {
+		if garblePath, err = exec.LookPath("garble"); err != nil {
+			return "", fmt.Errorf("garble installed but not found in GOBIN or PATH")
 		}
 	}
 	if err := checkGarbleCompatible(garblePath); err != nil {
-		return "", err
+		return "", fmt.Errorf("%w\nthe latest garble does not support this Go yet: use a Go release supported by garble or build without obfuscation (--plain)", err)
 	}
+	fmt.Printf("→ garble ready: %s\n", garblePath)
 	return garblePath, nil
 }
 
@@ -199,16 +229,21 @@ func checkGarbleCompatible(garblePath string) error {
 	if err != nil {
 		return nil
 	}
-	iMajor, iMinor, ok := goMajorMinor(installed)
+	iv, ok := goVersionParts(installed)
 	if !ok {
 		return nil
 	}
-	bMajor, bMinor, ok := goMajorMinor(built)
+	bv, ok := goVersionParts(built)
 	if !ok {
 		return nil
 	}
-	if bMajor < iMajor || (bMajor == iMajor && bMinor < iMinor) {
-		return fmt.Errorf("garble at %s was built with %s but the installed Go is %s: this garble is too old for the installed Go and the obfuscated build would fail.\nUpdate it for compatibility, then run the command again:\n  go install mvdan.cc/garble@latest", garblePath, built, installed)
+	for i := range iv {
+		if bv[i] != iv[i] {
+			if bv[i] < iv[i] {
+				return fmt.Errorf("garble at %s was built with %s but the installed Go is %s: it is not compatible", garblePath, built, installed)
+			}
+			return nil
+		}
 	}
 	return nil
 }
@@ -230,20 +265,20 @@ func goVersionOfBinary(path string) (string, error) {
 	return fields[0], nil
 }
 
-func goMajorMinor(version string) (int, int, bool) {
+func goVersionParts(version string) ([3]int, bool) {
+	var out [3]int
 	parts := strings.SplitN(strings.TrimPrefix(version, "go"), ".", 3)
 	if len(parts) < 2 {
-		return 0, 0, false
+		return out, false
 	}
-	major, ok := leadingInt(parts[0])
-	if !ok {
-		return 0, 0, false
+	for i, part := range parts {
+		n, ok := leadingInt(part)
+		if !ok {
+			return out, false
+		}
+		out[i] = n
 	}
-	minor, ok := leadingInt(parts[1])
-	if !ok {
-		return 0, 0, false
-	}
-	return major, minor, true
+	return out, true
 }
 
 func leadingInt(s string) (int, bool) {
@@ -309,6 +344,9 @@ func goModDependencyVersions() map[string]string {
 	}
 	for _, line := range strings.Split(string(b), "\n") {
 		fields := strings.Fields(strings.TrimSpace(line))
+		if len(fields) >= 3 && fields[0] == "require" {
+			fields = fields[1:]
+		}
 		if len(fields) >= 2 && strings.HasPrefix(fields[0], "github.com/") {
 			out[fields[0]] = fields[1]
 		}
@@ -361,9 +399,9 @@ func doRequirements() error {
 	}
 	fmt.Println()
 	fmt.Println("expected host tools:")
-	fmt.Println("  - Go 1.27.1+")
+	fmt.Println("  - Go 1.27.5+")
 	fmt.Println("  - Node 20.19+ or 22.12+ with npm")
-	fmt.Println("  - garble on PATH built with a Go version at least as recent as the installed one, or network access for: go install mvdan.cc/garble@latest")
+	fmt.Println("  - garble built with the installed Go version (installed or updated automatically with: go install mvdan.cc/garble@latest, needs network access)")
 	fmt.Println("  - cgo toolchains for every target selected for this host")
 	fmt.Println()
 	fmt.Println("target toolchains:")
@@ -379,7 +417,8 @@ func doRequirements() error {
 			fmt.Printf("      CC=%s\n", emptyDefault(cc, "host default"))
 			fmt.Printf("      CXX=%s\n", emptyDefault(cxx, "host default"))
 			fmt.Printf("      PKG_CONFIG=%s\n", emptyDefault(pkgConfig, "pkg-config"))
-			fmt.Println("      pkg-config packages: gtk+-3.0 webkit2gtk-4.0 gio-2.0")
+			fmt.Println("      pkg-config packages: " + strings.Join(linuxPkgConfigPackages(), " "))
+			fmt.Println("      WebKitGTK: " + linuxWebKitPackage() + " (NEX_WEBKITGTK=4.0 selects the legacy webkit2gtk-4.0 API)")
 		case "windows":
 			cc, cxx := compilersForTarget(target)
 			fmt.Printf("      CC=%s\n", emptyDefault(cc, "host default"))
@@ -390,20 +429,18 @@ func doRequirements() error {
 	}
 	fmt.Println()
 
-	garbleOK := true
 	if garblePath, err := exec.LookPath("garble"); err != nil {
 		fmt.Println("garble: not found — will be installed automatically on first obfuscated build")
 	} else if err := checkGarbleCompatible(garblePath); err != nil {
-		fmt.Printf("garble: %s  ✗\n", garblePath)
-		fmt.Fprintln(os.Stderr, err)
-		garbleOK = false
+		fmt.Printf("garble: %s  ✗ (will be updated automatically on the next obfuscated build)\n", garblePath)
+		fmt.Println(err)
 	} else {
 		fmt.Printf("garble: %s  ✓\n", garblePath)
 	}
 	fmt.Println()
 
 	missing := collectMissingBuildRequirements(targets)
-	if len(missing) == 0 && garbleOK {
+	if len(missing) == 0 {
 		fmt.Println("OK: build requirements found")
 		return nil
 	}
@@ -413,7 +450,7 @@ func doRequirements() error {
 	return errors.New("requirements not satisfied")
 }
 
-func buildTargetBinary(tmpDir, tool string, buildPrefix []string, target buildTarget, release bool, appID, appTitle, appIcon, appVersion, garbleScope string) (string, error) {
+func buildTargetBinary(tmpDir, tool string, buildPrefix []string, target buildTarget, release bool, appID, appTitle, appIcon, appVersion, garbleScope, pinned string) (string, error) {
 	targetDir := filepath.Join(tmpDir, target.GOOS+"-"+target.GOARCH)
 	if err := os.MkdirAll(targetDir, 0o755); err != nil {
 		return "", err
@@ -435,9 +472,10 @@ func buildTargetBinary(tmpDir, tool string, buildPrefix []string, target buildTa
 		if v := deps["github.com/ncruces/zenity"]; v != "" {
 			ldParts = append(ldParts, "-X", modulePath+"/internal/meta.ZenityVersion="+v)
 		}
-		if v := deps["github.com/webview/webview_go"]; v != "" {
-			ldParts = append(ldParts, "-X", modulePath+"/internal/meta.WebviewVersion="+v)
-		}
+		ldParts = append(ldParts,
+			"-X", modulePath+"/internal/integrity.Required=1",
+			"-X", modulePath+"/internal/integrity.Expected="+pinned,
+		)
 	}
 	if target.GOOS == "windows" {
 
@@ -451,6 +489,9 @@ func buildTargetBinary(tmpDir, tool string, buildPrefix []string, target buildTa
 	ldflags := strings.Join(ldParts, " ")
 
 	buildArgs := append([]string{}, buildPrefix...)
+	if tags := buildTagsForTarget(target); tags != "" {
+		buildArgs = append(buildArgs, "-tags", tags)
+	}
 	buildArgs = append(buildArgs,
 		"-trimpath",
 		"-ldflags", ldflags,
@@ -764,7 +805,7 @@ func collectMissingBuildRequirements(targets []buildTarget) []missingRequirement
 			pkgConfig := pkgConfigForTarget(target)
 			if checkPath(target, pkgConfig, "install pkg-config or set NEX_PKG_CONFIG_"+key, add) {
 				if !pkgConfigHasLinuxWebviewPackages(target, pkgConfig) {
-					add(target, "pkg-config gtk+-3.0 webkit2gtk-4.0 gio-2.0", "install the Linux target GTK/WebKitGTK/GLib development packages or set NEX_PKG_CONFIG_PATH_"+key+" / NEX_PKG_CONFIG_LIBDIR_"+key+" / NEX_PKG_CONFIG_SYSROOT_DIR_"+key)
+					add(target, "pkg-config "+strings.Join(linuxPkgConfigPackages(), " "), "install the Linux target GTK/WebKitGTK/GLib development packages or set NEX_PKG_CONFIG_PATH_"+key+" / NEX_PKG_CONFIG_LIBDIR_"+key+" / NEX_PKG_CONFIG_SYSROOT_DIR_"+key)
 				}
 			}
 		case "windows":
@@ -792,9 +833,26 @@ func checkPath(target buildTarget, name, hint string, add func(buildTarget, stri
 	return true
 }
 
-func pkgConfigHasLinuxWebviewPackages(target buildTarget, pkgConfig string) bool {
+func linuxWebKitPackage() string {
+	if strings.TrimSpace(scriptEnvDefault("NEX_WEBKITGTK", "")) == "4.0" {
+		return "webkit2gtk-4.0"
+	}
+	return "webkit2gtk-4.1"
+}
 
-	cmd := exec.Command(pkgConfig, "--exists", "gtk+-3.0", "webkit2gtk-4.0", "gio-2.0")
+func linuxPkgConfigPackages() []string {
+	return []string{"gtk+-3.0", linuxWebKitPackage(), "gio-2.0"}
+}
+
+func buildTagsForTarget(target buildTarget) string {
+	if target.GOOS == "linux" && linuxWebKitPackage() == "webkit2gtk-4.0" {
+		return "webkit2_40"
+	}
+	return ""
+}
+
+func pkgConfigHasLinuxWebviewPackages(target buildTarget, pkgConfig string) bool {
+	cmd := exec.Command(pkgConfig, append([]string{"--exists"}, linuxPkgConfigPackages()...)...)
 	cmd.Env = append(os.Environ(), pkgConfigEnvForTarget(target)...)
 	return cmd.Run() == nil
 }
@@ -858,7 +916,10 @@ func packagePlatformApp(binaryPath, appTitle, appID, appIcon, appVersion, appBui
 	case "darwin":
 		return packageDarwinApp(binaryPath, appTitle, appID, appIcon, appVersion, appBuild, target)
 	case "linux":
-		return packageLinuxApp(binaryPath, appTitle, appID, appIcon, target)
+		if err := packageLinuxApp(binaryPath, appTitle, appID, appIcon, target); err != nil {
+			return err
+		}
+		return packageLinuxDeb(appTitle, appID, appVersion, appBuild, target)
 	case "windows":
 		return packageWindowsApp(binaryPath, appTitle, target)
 	default:
@@ -1030,7 +1091,7 @@ func appIconFromMain() (string, error) {
 		return "", err
 	}
 	if icon == "" {
-		icon = filepath.Join("res", "nexicon.svg")
+		icon = filepath.Join("res", "nexicon.png")
 	}
 	if _, err := os.Stat(icon); err != nil {
 		return "", fmt.Errorf("main.go nexpkg.Config Icon %q is not readable: %w", icon, err)
@@ -1325,4 +1386,320 @@ func runCmd(dir string, env []string, name string, args ...string) error {
 	c.Stdout = os.Stdout
 	c.Stderr = os.Stderr
 	return c.Run()
+}
+
+const (
+	certificatesRoot  = "certificates"
+	certificateOwner  = "vlT di Veronesi Lorenzo"
+	certificateFamily = "nex Framework"
+)
+
+var certificatePlatforms = []buildTarget{
+	{"darwin", "amd64"},
+	{"darwin", "arm64"},
+	{"windows", "amd64"},
+	{"linux", "amd64"},
+	{"linux", "arm64"},
+}
+
+func certificatePaths(target buildTarget) (string, string, string) {
+	dir := filepath.Join(certificatesRoot, target.GOOS+"-"+target.GOARCH)
+	return dir, filepath.Join(dir, "certificate.pem"), filepath.Join(dir, "private.pem")
+}
+
+func ensureCertificate(target buildTarget, appTitle string) (ed25519.PrivateKey, error) {
+	dir, certPath, keyPath := certificatePaths(target)
+	_, certErr := os.Stat(certPath)
+	_, keyErr := os.Stat(keyPath)
+	if certErr == nil && keyErr == nil {
+		return loadCertificate(certPath, keyPath)
+	}
+	if certErr == nil || keyErr == nil {
+		return nil, fmt.Errorf("%s: certificate and private key must both exist or both be missing", dir)
+	}
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	template := &x509.Certificate{
+		SerialNumber: serial,
+		Subject: pkix.Name{
+			CommonName:         appTitle + " executable integrity " + target.GOOS + "/" + target.GOARCH,
+			Organization:       []string{certificateOwner},
+			OrganizationalUnit: []string{certificateFamily},
+		},
+		NotBefore:             now,
+		NotAfter:              now.AddDate(30, 0, 0),
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageCodeSigning},
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, pub, key)
+	if err != nil {
+		return nil, err
+	}
+	pkcs8, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}), 0o600); err != nil {
+		return nil, err
+	}
+	fmt.Printf("→ created vlT integrity certificate %s\n", dir)
+	return key, nil
+}
+
+func loadCertificate(certPath, keyPath string) (ed25519.PrivateKey, error) {
+	certPEM, err := os.ReadFile(certPath)
+	if err != nil {
+		return nil, err
+	}
+	keyPEM, err := os.ReadFile(keyPath)
+	if err != nil {
+		return nil, err
+	}
+	certBlock, _ := pem.Decode(certPEM)
+	keyBlock, _ := pem.Decode(keyPEM)
+	if certBlock == nil || keyBlock == nil {
+		return nil, fmt.Errorf("%s: invalid PEM", filepath.Dir(certPath))
+	}
+	cert, err := x509.ParseCertificate(certBlock.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(keyBlock.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	key, ok := parsed.(ed25519.PrivateKey)
+	if !ok {
+		return nil, fmt.Errorf("%s: private key is not Ed25519", keyPath)
+	}
+	certPub, ok := cert.PublicKey.(ed25519.PublicKey)
+	if !ok || !certPub.Equal(key.Public()) {
+		return nil, fmt.Errorf("%s: certificate does not match its private key", filepath.Dir(certPath))
+	}
+	if !slices.Contains(cert.Subject.Organization, certificateOwner) {
+		return nil, fmt.Errorf("%s: certificate owner is not %s; delete the folder and run: go run build.go certificates", filepath.Dir(certPath), certificateOwner)
+	}
+	if time.Now().After(cert.NotAfter) {
+		return nil, fmt.Errorf("%s: certificate expired; delete the folder and run: go run build.go certificates", filepath.Dir(certPath))
+	}
+	return key, nil
+}
+
+func doCertificates() error {
+	envFile := scriptEnvDefault("NEX_ENV_FILE", ".env")
+	scriptEnvValues = config.Read(envFile)
+	appTitle, err := appTitleFromMain()
+	if err != nil {
+		return err
+	}
+	for _, target := range certificatePlatforms {
+		if _, err := ensureCertificate(target, appTitle); err != nil {
+			return err
+		}
+	}
+	fmt.Println("→ vlT integrity certificates ready in", certificatesRoot)
+	return nil
+}
+
+const updateTokenFile = "internal/updater/token_gen.go"
+
+func writeUpdateToken() (func(), error) {
+	if err := os.Remove(updateTokenFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	token := strings.TrimSpace(os.Getenv("NEX_UPDATE_TOKEN"))
+	if token == "" {
+		token = strings.TrimSpace(config.Read(".env.local")["NEX_UPDATE_TOKEN"])
+	}
+	if token == "" {
+		return func() {}, nil
+	}
+	fmt.Println("→ NEX_UPDATE_TOKEN found: private release access compiled in")
+	source := "package updater\n\nfunc init() {\n\tbuildToken = " + strconv.Quote(token) + "\n}\n"
+	if err := os.WriteFile(updateTokenFile, []byte(source), 0o600); err != nil {
+		return nil, err
+	}
+	return func() { _ = os.Remove(updateTokenFile) }, nil
+}
+
+func linuxDebDepends() string {
+	if linuxWebKitPackage() == "webkit2gtk-4.0" {
+		return "libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.0-37"
+	}
+	return "libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0"
+}
+
+func debMaintainer() string {
+	author := strings.TrimSpace(scriptEnvDefault("NEX_APP_AUTHOR", ""))
+	author = strings.TrimSpace(strings.TrimPrefix(author, "©"))
+	if fields := strings.Fields(author); len(fields) > 1 {
+		if _, err := strconv.Atoi(fields[0]); err == nil {
+			author = strings.Join(fields[1:], " ")
+		}
+	}
+	if author == "" {
+		author = certificateOwner
+	}
+	return author
+}
+
+func debPackageName(appID string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(appID) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '.', r == '+', r == '-':
+			b.WriteRune(r)
+		default:
+			b.WriteRune('-')
+		}
+	}
+	name := strings.Trim(b.String(), ".+-")
+	if len(name) < 2 {
+		name = "nex-app"
+	}
+	return name
+}
+
+func packageLinuxDeb(appTitle, appID, appVersion, appBuild string, target buildTarget) error {
+	appDir := filepath.Join(targetOutDir(target), appID)
+	pkg := debPackageName(appID)
+	version := appVersion + "-" + appBuild
+	var data bytes.Buffer
+	installed, err := writeDebData(&data, appDir)
+	if err != nil {
+		return err
+	}
+	control := fmt.Sprintf("Package: %s\nVersion: %s\nSection: utils\nPriority: optional\nArchitecture: %s\nMaintainer: %s\nInstalled-Size: %d\nDepends: %s\nDescription: %s\n %s desktop app built with the nex framework.\n",
+		pkg, version, target.GOARCH, debMaintainer(), (installed+1023)/1024, linuxDebDepends(), appTitle, appTitle)
+	var controlTar bytes.Buffer
+	if err := writeTarGz(&controlTar, func(tw *tar.Writer) error {
+		return tw.WriteHeader(&tar.Header{Name: "./", Typeflag: tar.TypeDir, Mode: 0o755, ModTime: time.Unix(0, 0)})
+	}, map[string][]byte{"./control": []byte(control)}); err != nil {
+		return err
+	}
+	out := filepath.Join(targetOutDir(target), fmt.Sprintf("%s_%s_%s.deb", pkg, version, target.GOARCH))
+	f, err := os.Create(out)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err := f.WriteString("!<arch>\n"); err != nil {
+		return err
+	}
+	for _, member := range []struct {
+		name string
+		data []byte
+	}{
+		{"debian-binary", []byte("2.0\n")},
+		{"control.tar.gz", controlTar.Bytes()},
+		{"data.tar.gz", data.Bytes()},
+	} {
+		if err := writeArMember(f, member.name, member.data); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("→ packaged %s\n", out)
+	return nil
+}
+
+func writeArMember(w io.Writer, name string, data []byte) error {
+	header := fmt.Sprintf("%-16s%-12d%-6d%-6d%-8s%-10d`\n", name, 0, 0, 0, "100644", len(data))
+	if _, err := io.WriteString(w, header); err != nil {
+		return err
+	}
+	if _, err := w.Write(data); err != nil {
+		return err
+	}
+	if len(data)%2 == 1 {
+		_, err := w.Write([]byte{'\n'})
+		return err
+	}
+	return nil
+}
+
+func writeTarGz(w io.Writer, prefix func(*tar.Writer) error, files map[string][]byte) error {
+	gz := gzip.NewWriter(w)
+	tw := tar.NewWriter(gz)
+	if prefix != nil {
+		if err := prefix(tw); err != nil {
+			return err
+		}
+	}
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(files[name])), ModTime: time.Unix(0, 0), Typeflag: tar.TypeReg}); err != nil {
+			return err
+		}
+		if _, err := tw.Write(files[name]); err != nil {
+			return err
+		}
+	}
+	if err := tw.Close(); err != nil {
+		return err
+	}
+	return gz.Close()
+}
+
+func writeDebData(w io.Writer, appDir string) (int64, error) {
+	var installed int64
+	gz := gzip.NewWriter(w)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Name: "./", Typeflag: tar.TypeDir, Mode: 0o755, ModTime: time.Unix(0, 0)}); err != nil {
+		return 0, err
+	}
+	if err := tw.WriteHeader(&tar.Header{Name: "./usr/", Typeflag: tar.TypeDir, Mode: 0o755, ModTime: time.Unix(0, 0)}); err != nil {
+		return 0, err
+	}
+	err := filepath.WalkDir(appDir, func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		rel, err := filepath.Rel(appDir, path)
+		if err != nil || rel == "." {
+			return err
+		}
+		name := "./usr/" + filepath.ToSlash(rel)
+		if d.IsDir() {
+			return tw.WriteHeader(&tar.Header{Name: name + "/", Typeflag: tar.TypeDir, Mode: 0o755, ModTime: time.Unix(0, 0)})
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		mode := int64(0o644)
+		if strings.HasPrefix(filepath.ToSlash(rel), "bin/") {
+			mode = 0o755
+		}
+		installed += int64(len(content))
+		if err := tw.WriteHeader(&tar.Header{Name: name, Typeflag: tar.TypeReg, Mode: mode, Size: int64(len(content)), ModTime: time.Unix(0, 0)}); err != nil {
+			return err
+		}
+		_, err = tw.Write(content)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	if err := tw.Close(); err != nil {
+		return 0, err
+	}
+	return installed, gz.Close()
 }

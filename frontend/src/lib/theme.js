@@ -1,5 +1,4 @@
-import { appearance } from "./nex.js";
-import { prefs } from "./prefs.js";
+import { appearance, prefs } from "./nex.js";
 
 const STORAGE_KEY = "nex-theme";
 const THEMES = new Set(["system", "light", "dark"]);

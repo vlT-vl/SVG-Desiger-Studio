@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -76,12 +77,22 @@ func doDev() error {
 		return err
 	}
 
-	stopVite, err := ensureVite()
+	removeToken, err := writeUpdateToken()
 	if err != nil {
 		return err
 	}
+	stopVite, err := ensureVite()
+	if err != nil {
+		removeToken()
+		return err
+	}
 	var once sync.Once
-	cleanup := func() { once.Do(stopVite) }
+	cleanup := func() {
+		once.Do(func() {
+			stopVite()
+			removeToken()
+		})
+	}
 	defer cleanup()
 
 	sigs := make(chan os.Signal, 1)
@@ -99,7 +110,11 @@ func runPlatformDevApp(appTitle, appID, appIcon string) error {
 	if runtime.GOOS == "darwin" {
 		return runDarwinDevApp(appTitle, appID, appIcon)
 	}
-	appCmd := exec.Command("go", "run", mainPkg)
+	args := []string{"run"}
+	if runtime.GOOS == "linux" && strings.TrimSpace(scriptEnvDefault("NEX_WEBKITGTK", "")) == "4.0" {
+		args = append(args, "-tags", "webkit2_40")
+	}
+	appCmd := exec.Command("go", append(args, mainPkg)...)
 	appCmd.Env = append(os.Environ(),
 		"CGO_ENABLED=1",
 		"APP_DEV=1",
@@ -262,7 +277,7 @@ func appIconFromMain() (string, error) {
 		return "", err
 	}
 	if icon == "" {
-		icon = filepath.Join("res", "nexicon.svg")
+		icon = filepath.Join("res", "nexicon.png")
 	}
 	if _, err := os.Stat(icon); err != nil {
 		return "", fmt.Errorf("main.go nexpkg.Config Icon %q is not readable: %w", icon, err)
@@ -631,4 +646,25 @@ func runCmd(dir string, env []string, name string, args ...string) error {
 	c.Stdout = os.Stdout
 	c.Stderr = os.Stderr
 	return c.Run()
+}
+
+const updateTokenFile = "internal/updater/token_gen.go"
+
+func writeUpdateToken() (func(), error) {
+	if err := os.Remove(updateTokenFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	token := strings.TrimSpace(os.Getenv("NEX_UPDATE_TOKEN"))
+	if token == "" {
+		token = strings.TrimSpace(config.Read(".env.local")["NEX_UPDATE_TOKEN"])
+	}
+	if token == "" {
+		return func() {}, nil
+	}
+	fmt.Println("→ NEX_UPDATE_TOKEN found: private release access compiled in")
+	source := "package updater\n\nfunc init() {\n\tbuildToken = " + strconv.Quote(token) + "\n}\n"
+	if err := os.WriteFile(updateTokenFile, []byte(source), 0o600); err != nil {
+		return nil, err
+	}
+	return func() { _ = os.Remove(updateTokenFile) }, nil
 }

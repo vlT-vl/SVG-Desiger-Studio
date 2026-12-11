@@ -13,6 +13,7 @@ type Config struct {
 	PublicKeys    [][]byte
 	HealthTimeout time.Duration
 	HTTPClient    *http.Client
+	Token         string
 }
 
 func normalizeConfig(cfg Config, host Host) Config {

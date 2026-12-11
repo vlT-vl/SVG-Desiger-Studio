@@ -91,13 +91,15 @@ func (u *Updater) request(ctx context.Context, method, rawURL string, headers ht
 	if err != nil {
 		return nil, coded("source_unreachable", err)
 	}
+	req.Header.Set("Accept", "application/vnd.github+json, application/json")
+	req.Header.Set("User-Agent", "nex-updater")
 	for key, values := range headers {
+		req.Header.Del(key)
 		for _, value := range values {
 			req.Header.Add(key, value)
 		}
 	}
-	req.Header.Set("Accept", "application/vnd.github+json, application/json")
-	req.Header.Set("User-Agent", "nex-updater")
+	u.authorize(req)
 	response, err := u.client(metadata).Do(req)
 	if err != nil {
 		return nil, coded("source_unreachable", err)

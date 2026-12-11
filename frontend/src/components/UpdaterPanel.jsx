@@ -104,10 +104,12 @@ export function UpdaterPanel({ labels }) {
 
   if (!nex.isReady()) {
     return (
-      <div className="sn-card">
-        <div className="sn-card__title">{labels.title}</div>
-        <p className="sn-hint">{labels.unavailable}</p>
-      </div>
+      <section className="sn-group">
+        <h2 className="sn-group__title">{labels.title}</h2>
+        <div className="sn-group__box sn-group__box--pad">
+          <p className="sn-hint">{labels.unavailable}</p>
+        </div>
+      </section>
     )
   }
 
@@ -120,8 +122,9 @@ export function UpdaterPanel({ labels }) {
   const statusText = state.configured ? labels.states[state.status] ?? state.status : labels.notConfigured
 
   return (
-    <div className="sn-card">
-      <div className="sn-card__title">{labels.title}</div>
+    <section className="sn-group">
+      <h2 className="sn-group__title">{labels.title}</h2>
+      <div className="sn-group__box sn-group__box--pad">
 
       <dl className="sn-table">
         <Row label={labels.current}>
@@ -129,7 +132,8 @@ export function UpdaterPanel({ labels }) {
           {state.currentBuild ? ` · ${state.currentBuild}` : ''}
         </Row>
         <Row label={labels.status}>{statusText}</Row>
-        {state.source ? <Row label={labels.source}>{state.source}</Row> : null}
+        {state.source ? <Row label={labels.source}>{state.source}{state.private ? ' · private' : ''}</Row> : null}
+        {state.sourceUrl ? <Row label={labels.repository}>{state.sourceUrl}</Row> : null}
         {state.lastCheck ? <Row label={labels.lastCheck}>{new Date(state.lastCheck).toLocaleString()}</Row> : null}
       </dl>
 
@@ -201,6 +205,7 @@ export function UpdaterPanel({ labels }) {
           </label>
         ))}
       </div>
-    </div>
+      </div>
+    </section>
   )
 }

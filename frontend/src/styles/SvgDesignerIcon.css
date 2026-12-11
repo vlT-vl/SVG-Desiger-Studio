@@ -1,0 +1,88 @@
+/* SvgDesignerIcon.css */
+/* ------------------------------------------------------------ */
+
+.sds-icon {
+  --sds-bg-start: #F4F7FB;
+  --sds-bg-end: #DDE6F3;
+  --sds-accent-start: #007AFF;
+  --sds-accent-end: #254DDB;
+  --sds-soft-fill: #111827;
+  --sds-soft-opacity: 0.045;
+  --sds-pen-fill: #FFFFFF;
+  --sds-pen-stroke: #172033;
+  --sds-shadow-opacity: 0.18;
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+}
+
+@media (prefers-color-scheme: dark) {
+  .sds-icon {
+    --sds-bg-start: #20242D;
+    --sds-bg-end: #111318;
+    --sds-accent-start: #8EEBFF;
+    --sds-accent-end: #4A6CFF;
+    --sds-soft-fill: #FFFFFF;
+    --sds-pen-fill: #171B24;
+    --sds-pen-stroke: #EAF2FF;
+    --sds-shadow-opacity: 0.35;
+  }
+}
+
+.sds-icon.sds-icon--dark {
+  --sds-bg-start: #20242D;
+  --sds-bg-end: #111318;
+  --sds-accent-start: #8EEBFF;
+  --sds-accent-end: #4A6CFF;
+  --sds-soft-fill: #FFFFFF;
+  --sds-pen-fill: #171B24;
+  --sds-pen-stroke: #EAF2FF;
+  --sds-shadow-opacity: 0.35;
+}
+
+.sds-icon--animated .sds-icon__tile,
+.sds-icon--animated .sds-icon__soft,
+.sds-icon--animated .sds-icon__ring,
+.sds-icon--animated .sds-icon__pen {
+  animation-fill-mode: both;
+  animation-timing-function: cubic-bezier(.33, 1, .68, 1);
+  transform-box: view-box;
+  transform-origin: 256px 256px;
+}
+
+.sds-icon--animated .sds-icon__tile { animation-name: sds-icon-fade; animation-duration: 0.3s; animation-delay: 0s; }
+.sds-icon--animated .sds-icon__soft { animation-name: sds-icon-soft; animation-duration: 0.3s; animation-delay: 0.1s; }
+.sds-icon--animated .sds-icon__ring { stroke-dasharray: 1 2; animation-name: sds-icon-ring; animation-duration: 0.5s; animation-delay: 0.15s; }
+.sds-icon--animated .sds-icon__pen { animation-name: sds-icon-pen; animation-duration: 0.35s; animation-delay: 0.65s; }
+
+@keyframes sds-icon-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sds-icon-soft {
+  from { opacity: 0; }
+  to { opacity: var(--sds-soft-opacity); }
+}
+
+@keyframes sds-icon-ring {
+  from { stroke-dashoffset: 1; opacity: 0; }
+  10% { opacity: 1; }
+  to { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes sds-icon-pen {
+  from { opacity: 0; transform: translate(14px, 10px); }
+  to { opacity: 1; transform: translate(0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sds-icon--animated .sds-icon__tile,
+  .sds-icon--animated .sds-icon__soft,
+  .sds-icon--animated .sds-icon__ring,
+  .sds-icon--animated .sds-icon__pen {
+    animation: none;
+  }
+}

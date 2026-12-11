@@ -167,7 +167,7 @@
 }
 
 .about-footer__logo {
-  margin-bottom: 4px;
+  margin-bottom: 12px;
 }
 
 .about-footer__copy {
@@ -210,40 +210,11 @@
 }
 
 .about-nex-brand {
+  color: var(--text);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 18px 0 22px;
-}
-
-.about-nex-logo {
-  --nex-logo-cube-w: 40px;
-  --nex-logo-cube-h: 34px;
-  --nex-logo-word-size: 34px;
-  --nex-logo-word-line: 34px;
-  --nex-logo-word-y: -1px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  color: var(--text);
-}
-
-.about-nex-logo .nex-logo-cube {
-  display: block;
-  width: var(--nex-logo-cube-w);
-  height: var(--nex-logo-cube-h);
-  transform: translateY(1px);
-}
-
-.about-nex-logo .nex-logo-word {
-  display: block;
-  color: var(--text);
-  font-family: "Century Gothic nex", var(--font);
-  font-size: var(--nex-logo-word-size);
-  font-weight: 400;
-  line-height: var(--nex-logo-word-line);
-  transform: translateY(var(--nex-logo-word-y));
+  padding: 14px 0 18px;
 }
 
 .about-nex-grid,
@@ -280,16 +251,22 @@
   display: block;
   overflow-wrap: anywhere;
   color: var(--text);
-  font-size: 13px;
+  font-family: var(--mono);
+  font-size: 12.5px;
   font-weight: 600;
+  line-height: 1.4;
 }
 
 .about-nex-stack {
-  margin-top: 12px;
+  margin-top: 0;
+}
+
+.emd-body:has(.about-nex-grid) {
+  gap: 16px;
 }
 
 .about-nex-notice {
-  margin-top: 16px;
+  margin: 0;
   padding-top: 12px;
   border-top: 1px solid var(--border);
   font-size: 11px;

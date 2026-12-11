@@ -5,6 +5,7 @@ import (
 	"nex/internal/app"
 	"nex/internal/core"
 	"nex/internal/meta"
+	"nex/internal/prefs"
 )
 
 type (
@@ -17,9 +18,13 @@ type (
 
 	SecurityDecision = core.SecurityDecision
 	SecurityPolicy   = core.SecurityPolicy
+
+	PreferenceValidator = prefs.Validator
 )
 
 var Errorf = core.Errorf
+
+var ValidThemePreference = prefs.ValidTheme
 
 func New(cfg Config) *App { return app.New(cfg) }
 

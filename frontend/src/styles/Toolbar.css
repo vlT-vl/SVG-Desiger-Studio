@@ -25,8 +25,8 @@
   align-items: center;
   gap: 2px;
   position: absolute;
-  left: calc((100% - 5px) * var(--app-split-pct, 50) / 100 + 5px);
-  right: 0;
+  left: calc(var(--lib-w, 0px) + (100% - var(--lib-w, 0px) - var(--ai-w, 0px) - 5px) * var(--app-split-pct, 50) / 100 + 5px);
+  right: var(--ai-w, 0px);
   top: 50%;
   transform: translateY(-50%);
   justify-content: center;
@@ -109,29 +109,49 @@
   padding: 0 8px;
 }
 
-.toolbar-btn--clear {
+.toolbar-btn--active {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  color: var(--accent-txt);
+}
+
+.toolbar-btn--dirty {
+  border-color: var(--accent-border);
+  color: var(--accent-txt);
+  background: var(--accent-bg);
+}
+
+/* ── Vertical separator ── */
+.toolbar-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  flex-shrink: 0;
+}
+
+/* ── Current component name ── */
+.toolbar-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: max(120px, calc(var(--lib-w, 0px) + (100vw - var(--lib-w, 0px) - var(--ai-w, 0px) - 5px) * var(--app-split-pct, 50) / 100 - 640px));
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-family: var(--mono);
   color: var(--text-muted);
 }
 
-.toolbar-btn--clear:hover {
-  color: var(--red, #f87171);
-  background: color-mix(in srgb, var(--red, #f87171) 8%, transparent);
-  border-color: color-mix(in srgb, var(--red, #f87171) 30%, var(--border));
+.toolbar-name__dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--amber);
 }
 
-@keyframes toolbarClearPulse {
-  0%   { transform: scale(1); }
-  35%  { transform: scale(0.88); }
-  65%  { transform: scale(1.06); }
-  100% { transform: scale(1); }
-}
-
-.toolbar-btn--clear-anim {
-  animation: toolbarClearPulse .35s ease;
-  color: var(--red, #f87171);
-  background: color-mix(in srgb, var(--red, #f87171) 12%, transparent);
-  border-color: color-mix(in srgb, var(--red, #f87171) 40%, var(--border));
-}
 
 .toolbar-btn--menu {
   border-color: var(--border);
@@ -177,14 +197,6 @@
   font-weight: 700;
 }
 
-/* ── Vertical separator ── */
-.toolbar-sep {
-  width: 1px;
-  height: 18px;
-  background: var(--border);
-  flex-shrink: 0;
-}
-
 /* ── Dimension label ── */
 .toolbar-dim {
   font-size: 11px;
@@ -192,4 +204,27 @@
   color: var(--text-muted);
   padding: 0 6px;
   white-space: nowrap;
+}
+
+@media (max-width: 1560px) {
+  .toolbar-left .toolbar-btn--icon span {
+    display: none;
+  }
+
+  .toolbar-name {
+    max-width: max(90px, calc(var(--lib-w, 0px) + (100vw - var(--lib-w, 0px) - var(--ai-w, 0px) - 5px) * var(--app-split-pct, 50) / 100 - 470px));
+  }
+}
+
+@media (max-width: 1280px) {
+  .toolbar-dim,
+  .toolbar-optimize__bytes,
+  .toolbar-optimize__pct,
+  .toolbar-btn--prettify span {
+    display: none;
+  }
+
+  .toolbar-name {
+    max-width: max(80px, calc(var(--lib-w, 0px) + (100vw - var(--lib-w, 0px) - var(--ai-w, 0px) - 5px) * var(--app-split-pct, 50) / 100 - 330px));
+  }
 }

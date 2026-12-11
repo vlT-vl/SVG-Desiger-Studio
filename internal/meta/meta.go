@@ -9,9 +9,9 @@ import (
 const Name = "nex"
 
 var (
-	Version = "0.1.2"
-	Build   = "R281026"
-	Updated = "28 Ottobre 2026"
+	Version = "0.1.3"
+	Build   = "R111226"
+	Updated = "11 Dicembre 2026"
 	Author  = "© 2026 vlT di Veronesi Lorenzo"
 
 	GoVersion      string
@@ -42,7 +42,7 @@ func Stack() map[string]string {
 		out["zenity"] = ZenityVersion
 	}
 	if WebviewVersion != "" {
-		out["webview_go"] = WebviewVersion
+		out["webview"] = WebviewVersion
 	}
 	if GoVersion != "" && ZenityVersion != "" && WebviewVersion != "" {
 		return out
@@ -72,8 +72,6 @@ func addDependency(out map[string]string, path, version string) {
 	switch path {
 	case "github.com/ncruces/zenity":
 		out["zenity"] = version
-	case "github.com/webview/webview_go":
-		out["webview_go"] = version
 	}
 }
 
@@ -85,6 +83,9 @@ func readGoModDependencies(path string) map[string]string {
 	}
 	for _, line := range strings.Split(string(b), "\n") {
 		fields := strings.Fields(strings.TrimSpace(line))
+		if len(fields) >= 3 && fields[0] == "require" {
+			fields = fields[1:]
+		}
 		if len(fields) >= 2 && strings.HasPrefix(fields[0], "github.com/") {
 			out[fields[0]] = fields[1]
 		}
